@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<title>Weichenwerk</title>
+<meta name="claude:search" content="Weichenwerk ist ein Browserspiel von Fast-Shift_J Studios, in dem man den Zugverkehr auf einem Gleisplan von oben steuert. Man stellt Weichen und Signale per Maus oder Finger, bringt farbige Züge zum passenden Bahnsteig und verhindert Zusammenstöße. Acht Level mit bis zu drei Sternen, ein Stellwerk- und Eisenbahn-Puzzlespiel.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Layout: Kopfleiste, Gleisplan als volle Fläche, Menü als Abfahrtstafel */
+:root{
+  --bg:#eef0f2; --panel:#ffffff; --ink:#171b21; --muted:#66707c; --line:#d6dade;
+  --rail:#7d8793; --bed:#dde1e5; --accent:#FF7A1A; --on-accent:#1a0d02;
+  --display:'Barlow Condensed','Arial Narrow',sans-serif; --body:'Barlow',system-ui,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#12161b; --panel:#1b2128; --ink:#eef1f4; --muted:#929daa; --line:#2c343d;
+  --rail:#66727f; --bed:#222a33; color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#12161b; --panel:#1b2128; --ink:#eef1f4; --muted:#929daa; --line:#2c343d;
+  --rail:#66727f; --bed:#222a33; color-scheme:dark;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--ink);font:400 16px/1.45 var(--body);-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+#app{height:100%;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;align-items:center;flex-wrap:wrap;gap:8px 20px;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+.title{font:700 22px/1 var(--display);min-width:0;flex:1 1 140px}
+.title small{display:block;font:500 13px var(--body);color:var(--muted);margin-top:2px}
+.stat{font:600 22px/1 var(--display);font-variant-numeric:tabular-nums}
+.stat small{display:block;font:500 11px var(--body);color:var(--muted);margin-bottom:3px}
+.btns{display:flex;gap:6px}
+button{font:600 16px var(--display);color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 12px;min-height:40px;cursor:pointer;touch-action:manipulation}
+button:hover:not(:disabled){border-color:var(--accent)}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+button[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 -3px var(--accent)}
+#stage{position:relative;flex:1;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#hint{padding:8px 16px;text-align:center;color:var(--muted);font-size:14px;border-top:1px solid var(--line);min-height:38px}
+.overlay{position:fixed;inset:0;display:flex;overflow-y:auto;background:var(--bg);padding:max(20px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom));z-index:5}
+.overlay[hidden]{display:none}
+.overlay.dim{background:color-mix(in srgb,var(--bg) 78%,transparent)}
+.sheet{margin:auto;width:100%;max-width:560px}
+.studio{font:600 15px var(--display);color:var(--muted)}
+h1{font:700 clamp(52px,15vw,92px)/.95 var(--display);margin:4px 0 10px}
+h1 span{color:var(--accent)}
+.lead{color:var(--muted);max-width:46ch;margin-bottom:6px}
+.track{width:100%;height:34px;display:block;margin:8px 0 14px}
+.board{border-top:2px solid var(--ink)}
+.row{display:grid;grid-template-columns:44px 1fr auto;align-items:center;gap:10px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;padding:10px 4px}
+.row:hover:not(:disabled){background:var(--panel)}
+.row:disabled{opacity:.4;cursor:default}
+.row b{font:700 28px var(--display);color:var(--accent);text-align:center}
+.row strong{font:600 20px/1.15 var(--display)}
+.row em{display:block;font:400 13px var(--body);font-style:normal;color:var(--muted)}
+.stars{font-size:19px;letter-spacing:2px;color:var(--line);white-space:nowrap}
+.stars i{font-style:normal;color:var(--accent)}
+.card{background:var(--panel);border:1px solid var(--line);border-top:5px solid var(--accent);border-radius:8px;padding:24px;max-width:380px;text-align:center}
+.card h2{font:700 36px/1.05 var(--display);margin-bottom:8px;text-wrap:balance}
+.card .stars{font-size:46px;display:block;margin-bottom:6px}
+.card p{color:var(--muted);margin-bottom:16px}
+.card .btns{flex-wrap:wrap;justify-content:center}
+.foot{margin-top:14px;font-size:13px;color:var(--muted)}
+@media (max-width:520px){.title{flex-basis:100%}.btns{margin-left:auto}header{gap:6px 16px;padding:8px 12px}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="title"><span id="lvName">Weichenwerk</span><small>Fast-Shift_J Studios</small></div>
+    <div class="stat"><small>Züge</small><span id="sTrains">0/0</span></div>
+    <div class="stat"><small>Pünktlich</small><span id="sOnTime">0</span></div>
+    <div class="stat"><small>Punkte</small><span id="sScore">0</span></div>
+    <div class="btns">
+      <button id="bPause" aria-label="Pause">Pause</button>
+      <button id="bFast" aria-pressed="false" aria-label="Doppeltes Tempo">2×</button>
+      <button id="bRestart">Neu</button>
+      <button id="bMenu">Level</button>
+    </div>
+  </header>
+  <div id="stage"><canvas id="cv" aria-label="Gleisplan"></canvas></div>
+  <div id="hint"></div>
+</div>
+
+<div class="overlay" id="menu">
+  <div class="sheet">
+    <div class="studio">Fast-Shift_J Studios</div>
+    <h1>Weichen<span>werk</span></h1>
+    <p class="lead">Stell die Weichen, halte Züge am Signal und bring jeden an den Bahnsteig in seiner Farbe.</p>
+    <svg class="track" viewBox="0 0 560 34" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0 24H560" stroke="var(--rail)" stroke-width="4" fill="none"/>
+      <path d="M200 24C250 24 250 8 300 8H560" stroke="var(--accent)" stroke-width="4" fill="none"/>
+      <circle cx="200" cy="24" r="6" fill="var(--bg)" stroke="var(--accent)" stroke-width="3"/>
+    </svg>
+    <div class="board" id="board"></div>
+    <p class="foot" id="total"></p>
+  </div>
+</div>
+
+<div class="overlay dim" id="result" hidden>
+  <div class="sheet card">
+    <h2 id="rTitle"></h2>
+    <span class="stars" id="rStars"></span>
+    <p id="rText"></p>
+    <div class="btns">
+      <button class="primary" id="rNext">Nächstes Level</button>
+      <button id="rRetry">Nochmal</button>
+      <button id="rMenu">Levelauswahl</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+const COLORS = [
+  {name:'Rot', c:'#E5484D'}, {name:'Blau', c:'#3B82F6'}, {name:'Grün', c:'#1F9D68'},
+  {name:'Violett', c:'#9361E8'}, {name:'Gelb', c:'#E2B007'}
+];
+const CAR = 26, GAP = 29, LEN = 2*GAP + CAR, ACC = 150, LANE = 100;
+
+/* Gleispläne: Knoten [x, Spur], Kanten in Fahrtrichtung. Die Reihenfolge der
+   Abzweige eines Knotens ist die Reihenfolge, in der die Weiche schaltet. */
+const LEVELS = [
+ {name:'Erste Weiche', sub:'1 Einfahrt, 2 Bahnsteige', trains:6, speed:60, every:8.5, patience:5, express:0,
+  hint:'Tippe auf den orangen Kreis, um die Weiche zu stellen. Das Signal hält Züge an.',
+  nodes:{a:[0,1],s:[200,1],w:[450,1],p0:[1000,0],p1:[1000,2]},
+  edges:'a-s s-w w-p0 w-p1', ends:{p0:0,p1:1}, signals:['s']},
+ {name:'Dreigleisig', sub:'2 Weichen, 3 Bahnsteige', trains:9, speed:66, every:6.5, patience:5, express:0,
+  hint:'Ein Zug ist pünktlich, solange sein Ring nicht leer ist. Jeder Halt kostet Zeit.',
+  nodes:{a:[0,1],s:[200,1],w:[420,1],v:[640,1],p0:[1000,0],p1:[1000,1],p2:[1000,2]},
+  edges:'a-s s-w w-v w-p0 v-p1 v-p2', ends:{p0:0,p1:1,p2:2}, signals:['s']},
+ {name:'Zusammenfluss', sub:'2 Einfahrten treffen sich', trains:11, speed:66, every:5.8, patience:5, express:0,
+  hint:'Wo Gleise zusammenlaufen, darf nur einer durch. Halte den anderen am Signal.',
+  nodes:{a:[0,0],b:[0,2],s:[200,0],t:[200,2],m:[370,1],w:[470,1],v:[660,1],p0:[1000,0],p1:[1000,1],p2:[1000,2]},
+  edges:'a-s b-t s-m t-m m-w w-p0 w-v v-p1 v-p2', ends:{p0:0,p1:1,p2:2}, signals:['s','t']},
+ {name:'Doppelfächer', sub:'4 Bahnsteige', trains:13, speed:70, every:5.3, patience:5, express:0,
+  hint:'Stelle die hinteren Weichen früh, dann hast du vorne den Kopf frei.',
+  nodes:{a:[0,.5],b:[0,2.5],s:[200,.5],t:[200,2.5],m:[370,1.5],w:[450,1.5],u:[640,.5],d:[640,2.5],
+         p0:[1000,0],p1:[1000,1],p2:[1000,2],p3:[1000,3]},
+  edges:'a-s b-t s-m t-m m-w w-u w-d u-p0 u-p1 d-p2 d-p3', ends:{p0:0,p1:1,p2:2,p3:3}, signals:['s','t']},
+ {name:'Schnellzug', sub:'Eilige Züge mit weißem Dach', trains:14, speed:64, every:5.4, patience:5, express:.3,
+  hint:'Schnellzüge verlieren hinter langsamen Zügen Zeit. Lass sie an der Einmündung zuerst fahren.',
+  nodes:{a:[0,0],b:[0,2],s:[200,0],t:[200,2],m:[360,1],x:[450,1],w:[560,1],v:[740,1],p0:[1000,0],p1:[1000,1],p2:[1000,2]},
+  edges:'a-s b-t s-m t-m m-x x-w w-p0 w-v v-p1 v-p2', ends:{p0:2,p1:0,p2:1}, signals:['s','t','x']},
+ {name:'Knoten Ost', sub:'3 Einfahrten, 4 Bahnsteige', trains:16, speed:72, every:4.8, patience:5.5, express:.15,
+  hint:'Drei Zufahrten, ein Gleis in der Mitte. Plane die Reihenfolge.',
+  nodes:{a:[0,0],b:[0,1.5],c:[0,3],s:[200,0],t:[200,1.5],r:[200,3],m:[350,.75],n:[500,1.5],w:[580,1.5],
+         u:[710,.5],d:[710,2.5],p0:[1000,0],p1:[1000,1],p2:[1000,2],p3:[1000,3]},
+  edges:'a-s b-t c-r s-m t-m m-n r-n n-w w-u w-d u-p0 u-p1 d-p2 d-p3', ends:{p0:3,p1:1,p2:0,p3:2}, signals:['s','t','r']},
+ {name:'Querverkehr', sub:'5 Bahnsteige, zweite Strecke', trains:18, speed:72, every:4.4, patience:5.5, express:.15,
+  hint:'Die untere Einfahrt erreicht nur die unteren drei Bahnsteige.',
+  nodes:{a:[0,0],b:[0,2],c:[0,4],s:[200,0],t:[200,2],r:[200,4],m:[350,1],x:[420,1],w:[500,1],y:[440,4],
+         u:[660,0],j:[680,2],v:[740,2],p0:[1000,0],p1:[1000,1],p2:[1000,2],p3:[1000,3],p4:[1000,4]},
+  edges:'a-s b-t c-r s-m t-m m-x x-w r-y w-u w-j y-p4 y-j u-p0 u-p1 j-v v-p2 v-p3',
+  ends:{p0:0,p1:1,p2:2,p3:3,p4:4}, signals:['s','t','x','r']},
+ {name:'Hauptbahnhof', sub:'Gleiskreuzung und Dreiwegweiche', trains:22, speed:74, every:4.1, patience:6, express:.2,
+  hint:'Achte auf die Kreuzung in der Mitte. Die hintere untere Weiche hat drei Stellungen.',
+  nodes:{a:[0,0],b:[0,2],c:[0,4],s:[200,0],t:[200,2],r:[200,4],m:[340,1],x:[410,1],w:[490,1],y:[370,4],
+         i:[670,1],j:[670,3],u:[730,1],v:[730,3],p0:[1000,0],p1:[1000,1],p2:[1000,2],p3:[1000,3],p4:[1000,4]},
+  edges:'a-s b-t c-r s-m t-m m-x x-w r-y w-i w-j y-j y-i i-u j-v u-p0 u-p1 v-p2 v-p3 v-p4',
+  ends:{p0:0,p1:1,p2:2,p3:3,p4:4}, signals:['s','t','x','r']}
+];
+
+/* ---------- Geometrie ---------- */
+function buildMap(def){
+  const nodes = {};
+  for (const [id,[x,l]] of Object.entries(def.nodes))
+    nodes[id] = {id, x, y:l*LANE, out:[], inn:[], sw:0, signal:def.signals.includes(id), red:false, end:def.ends[id]};
+  const edges = def.edges.split(' ').map(k => {
+    const [f,t] = k.split('-'); const e = {from:nodes[f], to:nodes[t]};
+    e.from.out.push(e); e.to.inn.push(e); return e;
+  });
+  for (const e of edges){
+    const {from:A, to:B} = e, dx = B.x-A.x, merge = B.inn.length>1, split = A.out.length>1;
+    const L = merge && split ? dx : Math.min(dx,170);
+    const c0 = merge && !split ? B.x-L : A.x, c1 = c0+L, mx = (c0+c1)/2;
+    const pts = [[A.x,A.y]];
+    if (A.y===B.y) pts.push([B.x,B.y]);
+    else {
+      if (c0>A.x) pts.push([c0,A.y]);
+      for (let i=1;i<=60;i++){
+        const u=i/60, v=1-u;
+        pts.push([v*v*v*c0 + 3*v*v*u*mx + 3*v*u*u*mx + u*u*u*c1,
+                  v*v*v*A.y + 3*v*v*u*A.y + 3*v*u*u*B.y + u*u*u*B.y]);
+      }
+      if (c1<B.x) pts.push([B.x,B.y]);
+    }
+    const acc=[0];
+    for (let i=1;i<pts.length;i++) acc.push(acc[i-1]+Math.hypot(pts[i][0]-pts[i-1][0], pts[i][1]-pts[i-1][1]));
+    e.pts=pts; e.acc=acc; e.len=acc[acc.length-1];
+  }
+  const all = Object.values(nodes);
+  return {nodes:all, edges, entries:all.filter(n=>!n.inn.length),
+    minY:Math.min(...all.map(n=>n.y)), maxY:Math.max(...all.map(n=>n.y))};
+}
+function onEdge(e,d){
+  if (d<=0) return [e.from.x+d, e.from.y];
+  const a=e.acc; let lo=0, hi=a.length-1;
+  if (d>=a[hi]) return e.pts[hi];
+  while (hi-lo>1){ const m=(lo+hi)>>1; a[m]<=d ? lo=m : hi=m; }
+  const t=(d-a[lo])/(a[hi]-a[lo]), p=e.pts[lo], q=e.pts[hi];
+  return [p[0]+(q[0]-p[0])*t, p[1]+(q[1]-p[1])*t];
+}
+/* Punkt auf dem Fahrweg eines Zuges, s = Strecke ab Einfahrt */
+function at(train,s){
+  for (let i=train.route.length-1;i>=0;i--)
+    if (s>=train.route[i].start || i===0) return onEdge(train.route[i].e, s-train.route[i].start);
+}
+/* kürzeste Strecke von einem Knoten zum Bahnsteig einer Farbe */
+function distTo(node,color){
+  if (!node.out.length) return node.end===color ? 0 : Infinity;
+  return Math.min(...node.out.map(e=>e.len+distTo(e.to,color)));
+}
+
+/* ---------- Spielzustand ---------- */
+let G=null, lv=0, paused=false, fast=false;
+
+function rng(seed){ return () => { seed=(seed*1831565813+0x6D2B79F5)>>>0; let t=Math.imul(seed^seed>>>15, seed|1); t^=t+Math.imul(t^t>>>7, t|61); return ((t^t>>>14)>>>0)/4294967296; }; }
+
+function newGame(i){
+  const def=LEVELS[i], map=buildMap(def), rand=rng(i*977+13);
+  const reach = map.entries.map(n => Object.values(def.ends).filter(c=>distTo(n,c)<Infinity));
+  const plan=[]; let t=3.5, lastEntry=-1, bag=[];
+  const lastAt = map.entries.map(()=>-99);
+  for (let k=0;k<def.trains;k++){
+    let en = Math.floor(rand()*map.entries.length);
+    if (en===lastEntry && rand()<.65) en=(en+1)%map.entries.length;
+    const when = Math.max(t, lastAt[en]+4.5);
+    let options = bag.filter(c=>reach[en].includes(c));
+    if (!options.length){ bag = bag.concat(Object.values(def.ends)); options = bag.filter(c=>reach[en].includes(c)); }
+    const color = options[Math.floor(rand()*options.length)];
+    bag.splice(bag.indexOf(color),1);
+    const express = k>1 && rand()<def.express;
+    plan.push({t:when, en, color, express});
+    lastAt[en]=when; lastEntry=en;
+    t = when + def.every*(.8+rand()*.4);
+  }
+  plan.sort((p,q)=>p.t-q.t);
+  return {def, map, plan, trains:[], waiting:map.entries.map(()=>[]), time:0, arrived:0, correct:0, onTime:0, score:0, over:null, crash:null, pops:[]};
+}
+
+function makeTrain(plan){
+  const entry=G.map.entries[plan.en], e=entry.out[0];
+  return {color:plan.color, express:plan.express, vmax:G.def.speed*(plan.express?1.45:1), v:0,
+    s:0, delay:plan.delay, route:[{e,start:0}], holding:false, done:false, dwell:0, alpha:1, passed:new Set()};
+}
+
+/* Abstand (ab Zugspitze) bis zum nächsten Haltepunkt */
+function stopDistance(tr){
+  let best=Infinity, idx=tr.route.length-1;
+  while (idx>0 && tr.route[idx].start>tr.s) idx--;
+  let e=tr.route[idx].e, start=tr.route[idx].start;
+  for (let hop=0; hop<6 && e; hop++){
+    const end=start+e.len, node=e.to;
+    /* Abstand halten: immer zu Zügen aus derselben Einfahrt, sonst nur zu gebremsten oder wartenden */
+    for (const o of G.trains){
+      if (o===tr || (o.route[0].e!==tr.route[0].e && !o.done && o.v>o.vmax*.98)) continue;
+      for (const seg of o.route){
+        if (seg.e!==e) continue;
+        const tail=o.s-LEN-seg.start, head=o.s-seg.start;
+        if (head<0 || tail>e.len) continue;
+        const pos=start+tail-22;
+        if (start+head>tr.s && pos-tr.s>-12) best=Math.min(best, Math.max(0,pos-tr.s) + o.v*o.v/(2*ACC));
+      }
+    }
+    if (node.signal && node.red && !tr.passed.has(node)){
+      const d=end-4-tr.s;
+      if (d>=-3) best=Math.min(best,Math.max(0,d));
+    }
+    if (!node.out.length){ best=Math.min(best,Math.max(0,end-18-tr.s)); break; }
+    if (best<Infinity || end-tr.s>240) break;
+    start=end; e=node.out[node.sw];
+  }
+  return best;
+}
+
+function bodyPoints(tr){
+  const out=[];
+  for (let d=4; d<=LEN-4; d+=(LEN-8)/6) out.push(at(tr,tr.s-d));
+  return out;
+}
+
+function step(dt){
+  if (!G || G.over) return;
+  G.time+=dt;
+  while (G.plan.length && G.plan[0].t<=G.time){
+    const p=G.plan.shift(); G.waiting[p.en].push({...p, delay:0});
+  }
+  G.waiting.forEach((q,en)=>{
+    if (!q.length) return;
+    const e=G.map.entries[en].out[0];
+    const blocked=G.trains.some(t=>t.route[0].e===e && t.s-LEN<26);
+    if (!blocked){ const tr=makeTrain(q.shift()); tr.v=tr.vmax; G.trains.push(tr); }
+    q.forEach(w=>w.delay+=dt);
+  });
+  for (const tr of G.trains){
+    if (tr.done){ tr.dwell-=dt; tr.alpha=Math.min(1,Math.max(0,tr.dwell/.5)); continue; }
+    const d=stopDistance(tr);
+    const want=Math.min(tr.vmax, d===Infinity ? tr.vmax : Math.sqrt(2*ACC*d));
+    tr.v = want<tr.v ? want : Math.min(want, tr.v+ACC*dt);
+    let move=tr.v*dt; if (move>d) move=d;
+    tr.s+=move;
+    tr.delay += dt*(1-Math.min(1,tr.v/tr.vmax));
+    tr.holding = tr.v<tr.vmax*.25 && d<8;
+    let last=tr.route[tr.route.length-1];
+    while (tr.s>last.start+last.e.len && last.e.to.out.length){
+      const n=last.e.to; tr.passed.add(n);
+      tr.route.push({e:n.out[n.sw], start:last.start+last.e.len});
+      last=tr.route[tr.route.length-1];
+    }
+    for (const seg of tr.route) if (tr.s>seg.start+seg.e.len-2) tr.passed.add(seg.e.to);
+    if (!last.e.to.out.length && tr.s>=last.start+last.e.len-19) arrive(tr,last.e.to);
+  }
+  G.trains=G.trains.filter(t=>!t.done || t.dwell>0);
+  const bodies=G.trains.map(bodyPoints);
+  for (let i=0;i<bodies.length;i++) for (let j=i+1;j<bodies.length;j++)
+    for (const p of bodies[i]) for (const q of bodies[j])
+      if (Math.hypot(p[0]-q[0],p[1]-q[1])<19){
+        G.crash={x:(p[0]+q[0])/2, y:(p[1]+q[1])/2, t:0}; G.over='crash'; return;
+      }
+  if (G.arrived===G.def.trains && !G.trains.length) G.over='done';
+}
+
+function arrive(tr,node){
+  tr.done=true; tr.holding=true; tr.v=0; tr.dwell=1.4; G.arrived++;
+  let text='Falsches Gleis', good=false;
+  if (node.end===tr.color){
+    const punctual=tr.delay<=G.def.patience;
+    G.correct++; if (punctual) G.onTime++;
+    const pts=punctual?150:100; G.score+=pts; good=true;
+    text = punctual ? '+150 pünktlich' : '+100';
+  }
+  G.pops.push({x:node.x-60, y:node.y, text, good, t:0});
+}
+
+function starsFor(){
+  const r=G.score/(G.def.trains*150);
+  return r>=.9?3 : r>=.72?2 : r>=.5?1 : 0;
+}
+
+/* Weiche stellen; gesperrt, solange ein Zug darauf steht */
+function switchBusy(n){
+  return G.trains.some(t=>bodyPoints(t).some(p=>Math.hypot(p[0]-n.x,p[1]-n.y)<24));
+}
+function tapNode(n){
+  if (n.out.length>1){
+    if (switchBusy(n)){ G.pops.push({x:n.x,y:n.y,text:'Weiche besetzt',good:false,t:0}); return; }
+    n.sw=(n.sw+1)%n.out.length;
+  } else if (n.signal){
+    n.red=!n.red;
+    /* wer schon zu nah ist, um noch zu bremsen, fährt durch */
+    if (n.red) for (const t of G.trains){
+      const seg=t.route.find(g=>g.e.to===n);
+      if (seg && seg.start+seg.e.len-4-t.s < t.v*t.v/(2*ACC)*.7) t.passed.add(n);
+    }
+  }
+}
+
+/* ---------- Zeichnen ---------- */
+const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+let view={k:1,vert:false,ox:0,oy:0,w:0,h:0,dpr:1}, theme={};
+
+function readTheme(){
+  const s=getComputedStyle(document.documentElement);
+  for (const k of ['bg','panel','ink','muted','line','rail','bed','accent']) theme[k]=s.getPropertyValue('--'+k).trim();
+}
+function fit(){
+  const w=cv.clientWidth, h=cv.clientHeight, dpr=Math.min(2.5,window.devicePixelRatio||1);
+  if (cv.width!==Math.round(w*dpr) || cv.height!==Math.round(h*dpr)){ cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr); }
+  const minY=G.map.minY-55, maxY=G.map.maxY+55, x0=-25, x1=1025;
+  const vert=h>w*1.05;
+  const ww=vert?maxY-minY:x1-x0, wh=vert?x1-x0:maxY-minY;
+  const k=Math.min(w/ww, h/wh);
+  view={k,vert,w,h,dpr,
+    ox: vert ? (w-ww*k)/2 + maxY*k : (w-ww*k)/2 - x0*k,
+    oy: vert ? (h-wh*k)/2 - x0*k : (h-wh*k)/2 - minY*k};
+}
+function toScreen(x,y){ return view.vert ? [view.ox-y*view.k, view.oy+x*view.k] : [view.ox+x*view.k, view.oy+y*view.k]; }
+function worldTransform(){
+  const {k,dpr,ox,oy,vert}=view;
+  if (vert) ctx.setTransform(0,k*dpr,-k*dpr,0,ox*dpr,oy*dpr);
+  else ctx.setTransform(k*dpr,0,0,k*dpr,ox*dpr,oy*dpr);
+}
+/* aufrechtes Koordinatensystem an einer Weltposition */
+function upright(x,y,fn){ ctx.save(); ctx.translate(x,y); if (view.vert) ctx.rotate(-Math.PI/2); fn(); ctx.restore(); }
+
+function symbol(i,r){
+  ctx.beginPath();
+  if (i===0) ctx.arc(0,0,r*.85,0,7);
+  else if (i===1){ ctx.moveTo(0,-r); ctx.lineTo(r,r*.75); ctx.lineTo(-r,r*.75); }
+  else if (i===2) ctx.rect(-r*.8,-r*.8,r*1.6,r*1.6);
+  else if (i===3){ ctx.moveTo(0,-r*1.1); ctx.lineTo(r,0); ctx.lineTo(0,r*1.1); ctx.lineTo(-r,0); }
+  else for (let k=0;k<10;k++){ const a=k*Math.PI/5-Math.PI/2, q=k%2?r*.5:r*1.15; ctx.lineTo(Math.cos(a)*q,Math.sin(a)*q); }
+  ctx.closePath(); ctx.fill();
+}
+function path(pts){ ctx.beginPath(); pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])); }
+function box(x,y,w,h,r){ ctx.beginPath(); ctx.roundRect(x,y,w,h,r); }
+
+function draw(){
+  if (!G) return;
+  fit();
+  ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,cv.width,cv.height);
+  worldTransform();
+  ctx.lineJoin='round'; ctx.lineCap='butt';
+  const {map}=G;
+  /* Bahnsteige */
+  for (const n of map.nodes) if (n.end!==undefined){
+    const c=COLORS[n.end].c;
+    ctx.fillStyle=c; ctx.globalAlpha=.2; box(860,n.y-27,150,54,8); ctx.fill(); ctx.globalAlpha=1;
+    box(860,n.y-31,150,9,3); ctx.fill(); box(860,n.y+22,150,9,3); ctx.fill();
+  }
+  /* Gleise */
+  const rails=[...map.edges];
+  for (const e of map.entries) rails.push({pts:[[e.x-400,e.y],[e.x,e.y]]});
+  for (const e of rails){ path(e.pts); ctx.strokeStyle=theme.bed; ctx.lineWidth=22; ctx.setLineDash([]); ctx.stroke(); }
+  for (const e of rails){ path(e.pts); ctx.strokeStyle=theme.rail; ctx.globalAlpha=.45; ctx.lineWidth=17; ctx.setLineDash([3,9]); ctx.stroke(); }
+  ctx.globalAlpha=1; ctx.setLineDash([]);
+  for (const e of rails){ path(e.pts); ctx.strokeStyle=theme.rail; ctx.lineWidth=5; ctx.stroke(); }
+  for (const n of map.nodes) if (n.end!==undefined){
+    ctx.fillStyle=theme.ink; box(n.x+2,n.y-13,6,26,2); ctx.fill();
+    upright(975,n.y-42,()=>{ ctx.fillStyle=COLORS[n.end].c; symbol(n.end,10); });
+  }
+  /* gestellter Fahrweg an den Weichen */
+  for (const n of map.nodes) if (n.out.length>1){
+    const e=n.out[n.sw], reach=Math.min(e.len,85), pts=[];
+    for (let d=0;d<=reach;d+=5) pts.push(onEdge(e,d));
+    path(pts); ctx.strokeStyle=theme.accent; ctx.lineWidth=8; ctx.lineCap='round'; ctx.stroke(); ctx.lineCap='butt';
+  }
+  /* Züge */
+  for (const tr of G.trains) drawTrain(tr);
+  /* Weichen */
+  for (const n of map.nodes) if (n.out.length>1){
+    ctx.beginPath(); ctx.arc(n.x,n.y,15,0,7);
+    ctx.fillStyle=theme.panel; ctx.globalAlpha=.88; ctx.fill(); ctx.globalAlpha=1;
+    ctx.strokeStyle=theme.accent; ctx.lineWidth=4.5; ctx.stroke();
+    const p=onEdge(n.out[n.sw],45), a=Math.atan2(p[1]-n.y,p[0]-n.x);
+    ctx.save(); ctx.translate(n.x,n.y); ctx.rotate(a); ctx.fillStyle=theme.accent;
+    ctx.beginPath(); ctx.moveTo(9,0); ctx.lineTo(-4,-7); ctx.lineTo(-4,7); ctx.fill(); ctx.restore();
+  }
+  /* Signale */
+  for (const n of map.nodes) if (n.signal){
+    ctx.strokeStyle=theme.ink; ctx.lineWidth=3;
+    ctx.beginPath(); ctx.moveTo(n.x,n.y-12); ctx.lineTo(n.x,n.y-24); ctx.stroke();
+    upright(n.x,n.y-33,()=>{
+      ctx.beginPath(); ctx.arc(0,0,14,0,7); ctx.fillStyle='#14181d'; ctx.fill();
+      ctx.strokeStyle=theme.muted; ctx.lineWidth=1.5; ctx.stroke();
+      ctx.beginPath(); ctx.arc(0,0,8.5,0,7); ctx.fillStyle=n.red?'#ff3b3b':'#2fd27a'; ctx.fill();
+      ctx.fillStyle='#fff'; if (n.red){ ctx.fillRect(-5,-1.8,10,3.6); }
+    });
+    if (n.red){ ctx.fillStyle='#ff3b3b'; ctx.fillRect(n.x-2,n.y-12,4,24); }
+  }
+  /* Ankündigung an den Einfahrten */
+  map.entries.forEach((en,i)=>{
+    const next=G.waiting[i][0] || G.plan.find(p=>p.en===i && p.t-G.time<4);
+    if (!next) return;
+    const extra=G.waiting[i].length;
+    upright(en.x+22,en.y+38,()=>{
+      const blink=next.t>G.time-.1 && Math.floor(G.time*3)%2===0;
+      ctx.fillStyle=theme.panel; box(-19,-14,38,28,8); ctx.fill();
+      ctx.strokeStyle=COLORS[next.color].c; ctx.lineWidth=blink?4:2.5; ctx.stroke();
+      ctx.fillStyle=COLORS[next.color].c; symbol(next.color,8);
+      if (next.express){ ctx.fillStyle=theme.ink; ctx.font='700 17px Barlow, sans-serif'; ctx.fillText('»',20,6); }
+      if (extra>1){ ctx.fillStyle=theme.ink; ctx.font='700 15px Barlow, sans-serif'; ctx.fillText('×'+extra,22,-6); }
+    });
+  });
+  for (const p of G.pops){
+    upright(p.x,p.y,()=>{
+      ctx.globalAlpha=Math.max(0,1-p.t/1.6);
+      ctx.font='700 22px "Barlow Condensed", sans-serif'; ctx.textAlign='center';
+      ctx.lineWidth=5; ctx.strokeStyle=theme.bg; ctx.strokeText(p.text,0,-24-p.t*18);
+      ctx.fillStyle=p.good?theme.ink:'#ff3b3b'; ctx.fillText(p.text,0,-24-p.t*18);
+    });
+    ctx.globalAlpha=1;
+  }
+  if (G.crash){
+    const c=G.crash, r=18+Math.min(1,c.t*2.5)*26;
+    ctx.fillStyle=theme.accent; ctx.beginPath();
+    for (let k=0;k<18;k++){ const a=k*Math.PI/9, q=k%2?r*.55:r; ctx.lineTo(c.x+Math.cos(a)*q,c.y+Math.sin(a)*q); }
+    ctx.fill(); ctx.fillStyle='#ffd27a'; ctx.beginPath(); ctx.arc(c.x,c.y,r*.3,0,7); ctx.fill();
+  }
+}
+
+function drawTrain(tr){
+  ctx.globalAlpha=tr.alpha;
+  const col=COLORS[tr.color].c;
+  for (let i=2;i>=0;i--){
+    /* jeder Wagen sitzt mit zwei Drehgestellen auf dem Gleis */
+    const f=at(tr,tr.s-i*GAP-5), r=at(tr,tr.s-i*GAP-CAR+5);
+    ctx.save(); ctx.translate((f[0]+r[0])/2,(f[1]+r[1])/2); ctx.rotate(Math.atan2(f[1]-r[1],f[0]-r[0]));
+    ctx.fillStyle=col; ctx.strokeStyle=theme.bg; ctx.lineWidth=2;
+    box(-CAR/2,-11,CAR,22,i===0?[4,11,11,4]:4); ctx.fill(); ctx.stroke();
+    if (tr.express){ ctx.fillStyle='#fff'; ctx.fillRect(-CAR/2+3,-2.5,CAR-6,5); }
+    if (i===0){ ctx.fillStyle='rgba(10,14,20,.75)'; box(5,-7,4,14,2); ctx.fill(); }
+    ctx.restore();
+  }
+  const m=at(tr,tr.s-GAP-CAR/2);
+  upright(m[0],m[1],()=>{ ctx.fillStyle='#fff'; if (tr.express){ ctx.beginPath(); ctx.arc(0,0,9,0,7); ctx.fillStyle=col; ctx.fill(); ctx.fillStyle='#fff'; } symbol(tr.color,6); });
+  if (!tr.done){
+    const left=Math.max(0,1-tr.delay/G.def.patience), h=at(tr,tr.s-8);
+    upright(h[0],h[1],()=>{
+      ctx.translate(0,-24);
+      ctx.beginPath(); ctx.arc(0,0,8,0,7); ctx.fillStyle=theme.panel; ctx.fill();
+      ctx.strokeStyle=theme.line; ctx.lineWidth=3; ctx.stroke();
+      if (left>0){ ctx.beginPath(); ctx.arc(0,0,8,-Math.PI/2,-Math.PI/2+left*Math.PI*2); ctx.strokeStyle=theme.accent; ctx.stroke(); }
+      else { ctx.fillStyle='#ff3b3b'; ctx.fillRect(-1.5,-5,3,6); ctx.fillRect(-1.5,3,3,3); }
+    });
+  }
+  ctx.globalAlpha=1;
+}
+
+/* ---------- Oberfläche ---------- */
+const $=id=>document.getElementById(id);
+const KEY='weichenwerk.v1';
+let save={stars:[],best:[]};
+try{ const s=JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.stars)) save={stars:s.stars,best:s.best||[]}; }catch(e){}
+function store(){ try{ localStorage.setItem(KEY,JSON.stringify(save)); }catch(e){} }
+const starHtml=n=>'<i>'+'★'.repeat(n)+'</i>'+'★'.repeat(3-n);
+const unlocked=i=>i===0 || (save.stars[i-1]||0)>0;
+
+function showMenu(){
+  $('result').hidden=true; $('menu').hidden=false;
+  const b=$('board'); b.textContent='';
+  LEVELS.forEach((l,i)=>{
+    const n=save.stars[i]||0, btn=document.createElement('button');
+    btn.className='row'; btn.disabled=!unlocked(i);
+    btn.innerHTML=`<b>${i+1}</b><span><strong>${l.name}</strong><em>${unlocked(i)?l.sub+(save.best[i]?' · Bestwert '+save.best[i]:''):'Hole einen Stern in Level '+i}</em></span><span class="stars" aria-label="${n} von 3 Sternen">${starHtml(n)}</span>`;
+    btn.onclick=()=>start(i); b.appendChild(btn);
+  });
+  const sum=LEVELS.reduce((a,_,i)=>a+(save.stars[i]||0),0);
+  $('total').textContent=`${sum} von 24 Sternen. Der Fortschritt bleibt in diesem Browser gespeichert.`;
+}
+function start(i){
+  lv=i; G=newGame(i); setPause(false); shown=false;
+  $('menu').hidden=true; $('result').hidden=true;
+  $('lvName').textContent=`${i+1} · ${LEVELS[i].name}`;
+  $('hint').textContent=LEVELS[i].hint;
+  hud();
+}
+function setPause(p){ paused=p; $('bPause').textContent=p?'Weiter':'Pause'; }
+function hud(){
+  $('sTrains').textContent=G.arrived+'/'+G.def.trains;
+  $('sOnTime').textContent=G.onTime;
+  $('sScore').textContent=G.score;
+}
+let shown=false;
+function finish(){
+  shown=true;
+  const crash=G.over==='crash', stars=crash?0:starsFor();
+  if (!crash){
+    save.stars[lv]=Math.max(save.stars[lv]||0,stars);
+    save.best[lv]=Math.max(save.best[lv]||0,G.score); store();
+  }
+  $('rTitle').textContent= crash?'Zusammenstoß!' : stars===0?'Zu viele Irrfahrten' : lv===7?'Hauptbahnhof gemeistert':'Level geschafft';
+  $('rStars').innerHTML=starHtml(stars);
+  $('rText').textContent= crash
+    ? `Nach ${G.arrived} von ${G.def.trains} Zügen ist Schluss. Halte an engen Stellen einen Zug am Signal zurück.`
+    : `${G.correct} von ${G.def.trains} richtig, ${G.onTime} pünktlich, ${G.score} Punkte.` + (stars<3?` Für 3 Sterne brauchst du ${Math.ceil(G.def.trains*135)} Punkte.`:'');
+  const next=!crash && lv<7 && unlocked(lv+1);
+  $('rNext').hidden=!next;
+  $('rRetry').className=next?'':'primary';
+  $('result').hidden=false;
+  (next?$('rNext'):$('rRetry')).focus({preventScroll:true});
+}
+
+cv.addEventListener('pointerdown',ev=>{
+  ev.preventDefault();
+  if (!G || G.over || paused) return;
+  const r=cv.getBoundingClientRect(), px=ev.clientX-r.left, py=ev.clientY-r.top;
+  let best=null, bd=Math.max(28,36*view.k);
+  for (const n of G.map.nodes){
+    const spots = n.out.length>1 ? [toScreen(n.x,n.y)] : n.signal ? [toScreen(n.x,n.y-33), toScreen(n.x,n.y)] : [];
+    for (const [x,y] of spots){ const d=Math.hypot(px-x,py-y); if (d<bd){ bd=d; best=n; } }
+  }
+  if (best) tapNode(best);
+});
+$('bPause').onclick=()=>{ if (G && !G.over) setPause(!paused); };
+$('bFast').onclick=()=>{ fast=!fast; $('bFast').setAttribute('aria-pressed',fast); };
+$('bRestart').onclick=$('rRetry').onclick=()=>start(lv);
+$('bMenu').onclick=$('rMenu').onclick=()=>{ setPause(true); showMenu(); };
+$('rNext').onclick=()=>start(lv+1);
+addEventListener('keydown',e=>{
+  if (!$('menu').hidden || !$('result').hidden) return;
+  if (e.code==='Space'){ e.preventDefault(); $('bPause').click(); }
+  else if (e.key==='r' || e.key==='R') start(lv);
+});
+document.addEventListener('visibilitychange',()=>{ if (document.hidden && G && !G.over) setPause(true); });
+
+let prev=0;
+function frame(now){
+  const dt=Math.min(.05,(now-prev)/1000||0); prev=now;
+  if (G){
+    const running=!paused && $('menu').hidden;
+    if (running){
+      const n=fast?4:2;
+      for (let i=0;i<n;i++) step(dt*(fast?2:1)/n);
+      for (const p of G.pops) p.t+=dt;
+      G.pops=G.pops.filter(p=>p.t<1.6);
+      if (G.crash) G.crash.t+=dt;
+    }
+    hud(); readTheme(); draw();
+    if (paused && !G.over && $('menu').hidden){
+      ctx.setTransform(view.dpr,0,0,view.dpr,0,0);
+      ctx.font='700 34px "Barlow Condensed", sans-serif'; ctx.textAlign='center';
+      ctx.lineWidth=8; ctx.strokeStyle=theme.bg; ctx.strokeText('Pause',view.w/2,view.h/2);
+      ctx.fillStyle=theme.accent; ctx.fillText('Pause',view.w/2,view.h/2); ctx.textAlign='left';
+    }
+    if (G.over && !shown && (!G.crash || G.crash.t>1)) finish();
+  }
+  requestAnimationFrame(frame);
+}
+
+function boot(data){
+  G=newGame(0); showMenu();
+  if (data && Number.isInteger(data.lv)){ start(data.lv); setPause(true); }
+  requestAnimationFrame(frame);
+}
+window.claude?.hot?.snapshot?.(()=>({lv: $('menu').hidden ? lv : null}));
+window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data);
+</script>
+</body>
+</html>
